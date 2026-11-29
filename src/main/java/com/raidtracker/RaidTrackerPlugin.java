@@ -336,8 +336,6 @@ public class RaidTrackerPlugin extends Plugin
             isFirstGameTick = false;
             raidTracker.setProfileType(String.valueOf(RuneScapeProfileType.getCurrent(client)));
             raidTracker.setAccountHash(client.getAccountHash());
-            fw.updateUsername(client.getLocalPlayer().getName());
-            raidTracker.setUsername(client.getLocalPlayer().getName());
             SwingUtilities.invokeLater(() -> panel.loadRTList());
         }
 
