@@ -758,8 +758,10 @@ public class RaidTrackerPlugin extends Plugin
 			}
 
             if ((m = CHALLENGE_MODE_KC_PATTERN.matcher(message)).matches()) {
-                raidTracker.setChallengeMode(m.group("difficulty") != "" ? m.group("difficulty") : "Normal");
-                raidTracker.setCompletionCount(parseInt(m.group("killcount")));
+                String difficulty = m.group("difficulty");
+                raidTracker.setChallengeMode(difficulty != null && !difficulty.isEmpty() ? difficulty : "Normal");
+                // counts past 999 are shown with a thousands separator, e.g. "1,000"
+                raidTracker.setCompletionCount(parseInt(m.group("killcount").replace(",", "")));
 				if (raidTracker.isInTheatreOfBlood()) {
 					int teamSize = 0;
 

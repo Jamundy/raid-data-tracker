@@ -120,6 +120,9 @@ public class RaidTrackerPanel extends PluginPanel {
     private String cmFilter = "CM & Normal";
     @Setter
     private String mvpFilter = "Both";
+    @Setter
+    @Getter
+    private String tobModeFilter = "All Modes";
 	@Setter
 	private String raidLevelFilter = "All Levels";
     @Setter
@@ -977,6 +980,21 @@ public class RaidTrackerPanel extends PluginPanel {
             }
         });
 
+        JComboBox<String> tobMode = new JComboBox<>(new String []{"All Modes", "Entry Mode", "Normal Mode", "Hard Mode"});
+        tobMode.setFocusable(false);
+        tobMode.setPreferredSize(new Dimension(105,25));
+        tobMode.setMinimumSize(new Dimension(100, 25));
+        tobMode.setMaximumSize(new Dimension(110, 25));
+        tobMode.setToolTipText("Older logs without a recorded mode only show under All Modes");
+        tobMode.setSelectedItem(tobModeFilter);
+
+        tobMode.addActionListener(e -> {
+            tobModeFilter = tobMode.getSelectedItem().toString();
+            if (loaded) {
+                updateView();
+            }
+        });
+
         JComboBox<String> mvp = new JComboBox<>(new String []{"Both", "My MVP", "Not My MVP"});
         mvp.setFocusable(false);
 		mvp.setPreferredSize(new Dimension(105,25));
@@ -1098,7 +1116,7 @@ public class RaidTrackerPanel extends PluginPanel {
                 wrapper.add(cm, c);
                 break;
 			case TOB:
-				wrapper.add(mvp, c);
+				wrapper.add(tobMode, c);
 				break;
 			case TOA:
 				wrapper.add(raidLevel, c);
@@ -1115,6 +1133,8 @@ public class RaidTrackerPanel extends PluginPanel {
 
 		if (selectedRaidTab.equals(RaidType.TOA)) {
 			wrapper.add(getToAFilterPanel(), c);
+		} else if (selectedRaidTab.equals(RaidType.TOB)) {
+			wrapper.add(mvp, c);
 		}
 
         JPanel buttonWrapper = new JPanel();
@@ -2070,21 +2090,28 @@ public class RaidTrackerPanel extends PluginPanel {
                 if (cmFilter.equals("CM & Normal")) {
                     tempRTList = coxRTList;
                 } else if (cmFilter.equals("CM Only")) {
-                    tempRTList = coxRTList.stream().filter(RT -> RT.getChallengeMode().equalsIgnoreCase("Challenge"))
+                    tempRTList = coxRTList.stream().filter(RT -> "Challenge".equalsIgnoreCase(RT.getChallengeMode()))
                         .collect(Collectors.toCollection(ArrayList::new));
                 } else {
-                    tempRTList = coxRTList.stream().filter(RT -> RT.getChallengeMode().equalsIgnoreCase("Normal"))
+                    tempRTList = coxRTList.stream().filter(RT -> "Normal".equalsIgnoreCase(RT.getChallengeMode()))
                         .collect(Collectors.toCollection(ArrayList::new));
                 }
                 break;
 			case TOB:
-				if (mvpFilter.equals("Both")) {
-					tempRTList = tobRTList;
-				} else if (mvpFilter.equals("My MVP")) {
-					tempRTList = tobRTList.stream().filter(RaidTracker::isMvpInOwnName)
+				tempRTList = tobRTList;
+
+				if (!tobModeFilter.equals("All Modes")) {
+					// logged as "Entry" / "Normal" / "Hard"; older logs have "" and only show under All Modes
+					String mode = tobModeFilter.replace(" Mode", "");
+					tempRTList = tempRTList.stream().filter(RT -> mode.equalsIgnoreCase(RT.getChallengeMode()))
 						.collect(Collectors.toCollection(ArrayList::new));
-				} else {
-					tempRTList = tobRTList.stream().filter(RT -> !RT.isMvpInOwnName())
+				}
+
+				if (mvpFilter.equals("My MVP")) {
+					tempRTList = tempRTList.stream().filter(RaidTracker::isMvpInOwnName)
+						.collect(Collectors.toCollection(ArrayList::new));
+				} else if (!mvpFilter.equals("Both")) {
+					tempRTList = tempRTList.stream().filter(RT -> !RT.isMvpInOwnName())
 						.collect(Collectors.toCollection(ArrayList::new));
 				}
 				break;
