@@ -5,6 +5,8 @@ import lombok.Getter;
 import net.runelite.api.gameval.ItemID;
 
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
 
 @AllArgsConstructor
 public enum RaidUniques {
@@ -39,7 +41,7 @@ public enum RaidUniques {
     MASORI_MASK("Masori mask", ItemID.MASORI_MASK),
     MASORI_BODY("Masori body", ItemID.MASORI_BODY),
     MASORI_CHAPS("Masori chaps", ItemID.MASORI_CHAPS),
-    TUMEKENS_SHADOW("Tumeken's shadow (uncharged)", ItemID.TUMEKENS_SHADOW),
+    TUMEKENS_SHADOW("Tumeken's shadow (uncharged)", ItemID.TUMEKENS_SHADOW_UNCHARGED),
     TUMEKENS_GUARDIAN("Tumeken's guardian", ItemID.WARDENPET_TUMEKEN),
 
     ARCHIVISTS_FOLIO("Archivist's folio (inert)", ItemID.ARCHIVISTS_FOLIO_EMPTY),
@@ -129,6 +131,34 @@ public enum RaidUniques {
                 }
                 return null;
         }
+    }
+
+    /**
+     * The item IDs of these uniques, including other variants of the same item
+     * (charged/uncharged/inert), so a unique is never also listed as a regular drop.
+     */
+    public static Set<Integer> itemIdsWithVariants(EnumSet<RaidUniques> uniques) {
+        Set<Integer> ids = new HashSet<>();
+        for (RaidUniques unique : uniques) {
+            ids.add(unique.getItemID());
+            switch (unique) {
+                case TUMEKENS_SHADOW:
+                    ids.add(ItemID.TUMEKENS_SHADOW);
+                    break;
+                case ARCHIVISTS_FOLIO:
+                    ids.add(ItemID.ARCHIVISTS_FOLIO);
+                    break;
+                case ZORYAS_TOME:
+                    ids.add(ItemID.ZORYAS_TOME);
+                    break;
+                case OBLIGATOR:
+                    ids.add(ItemID.OBLIGATOR);
+                    break;
+                default:
+                    break;
+            }
+        }
+        return ids;
     }
 
     public static final EnumSet<RaidUniques> TOB_UNIQUES = EnumSet.of(

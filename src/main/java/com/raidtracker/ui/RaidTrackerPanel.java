@@ -1880,7 +1880,9 @@ public class RaidTrackerPanel extends PluginPanel {
                 if (RT.getSpecialLoot().isEmpty() || RT.getLootList().size() == 0) {
                     return false;
                 }
-                return RT.getLootList().get(0).getId() == getByName(RT.getSpecialLoot()).getItemID();
+                // any variant (charged/uncharged/inert) of the unique in the player's own loot
+                Set<Integer> ids = RaidUniques.itemIdsWithVariants(EnumSet.of(getByName(RT.getSpecialLoot())));
+                return RT.getLootList().stream().anyMatch(loot -> ids.contains(loot.getId()));
             }).collect(Collectors.toCollection(ArrayList::new));
         }
         return new ArrayList<>();
@@ -2025,9 +2027,7 @@ public class RaidTrackerPanel extends PluginPanel {
                 return;
             }
 
-            Set<Integer> raidUniqueIDs = getUniquesList().stream()
-                .map(RaidUniques::getItemID)
-                .collect(Collectors.toSet());
+            Set<Integer> raidUniqueIDs = RaidUniques.itemIdsWithVariants(getUniquesList());
 
             Map<Integer, Integer> quantities = new HashMap<>();
             int clues = 0;
@@ -2105,7 +2105,7 @@ public class RaidTrackerPanel extends PluginPanel {
 			case TOB:
 				tempRTList = tobRTList;
 
-				if (!tobModeFilter.equals("All Modes")) {
+				if (tobModeFilter != null && !tobModeFilter.equals("All Modes")) {
 					// logged as "Entry" / "Normal" / "Hard"; older logs have "" and only show under All Modes
 					String mode = tobModeFilter.replace(" Mode", "");
 					tempRTList = tempRTList.stream().filter(RT -> mode.equalsIgnoreCase(RT.getChallengeMode()))
@@ -2231,6 +2231,9 @@ public class RaidTrackerPanel extends PluginPanel {
      * Game mode (#16) and character (#6) filters, applied to every raid tab.
      */
     boolean matchesProfileFilters(RaidTracker RT) {
+        if (config == null) {
+            return true;
+        }
         return ProfileFilters.matches(RT.getProfileType(), RT.getAccountHash(),
             config.gameModeFilter(), config.characterFilter(), currentAccountHash);
     }

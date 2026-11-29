@@ -3,6 +3,7 @@ package com.raidtracker.filereadwriter;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
@@ -19,8 +20,14 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static net.runelite.client.RuneLite.RUNELITE_DIR;
 import net.runelite.client.util.Text;
@@ -35,6 +42,9 @@ public class FileReadWriter {
 	private String toaDir;
 	private String tfaDir;
     private String defaultDir;
+
+	// lines of each log that couldn't be parsed; written back unchanged whenever the log is rewritten
+	private final Map<String, List<String>> unparsedLines = new ConcurrentHashMap<>();
 
 	@Inject
     @Setter
@@ -92,18 +102,25 @@ public class FileReadWriter {
     public ArrayList<RaidTracker> readFromFile(String alternateFile, RaidType raidType) {
         String fileName = getRaidFileName(raidType);
         boolean overwriteRTLog = false;
+		boolean isOwnLog = alternateFile.length() == 0;
 
-		if (alternateFile.length() != 0) {
+		if (!isOwnLog) {
 			fileName = alternateFile;
 		}
 
-		try {
-			JsonParser parser = new JsonParser();
-			BufferedReader bufferedreader = new BufferedReader(new FileReader(fileName));
-			String line;
-			ArrayList<RaidTracker> RTList = new ArrayList<>();
+		ArrayList<RaidTracker> RTList = new ArrayList<>();
+		List<String> badLines = new ArrayList<>();
 
-			while ((line = bufferedreader.readLine()) != null && line.length() > 0) {
+		try (BufferedReader bufferedreader = new BufferedReader(new FileReader(fileName))) {
+			JsonParser parser = new JsonParser();
+			String line;
+
+			while ((line = bufferedreader.readLine()) != null) {
+				if (line.trim().isEmpty()) {
+					// a blank line used to end the read (and a later rewrite would then drop everything after it)
+					continue;
+				}
+
                 if (line.contains("\uFFFD")) {
                     log.info("Found replacement unicode character while reading {} log: attempting to overwrite", Text.titleCase(raidType));
                     line = line.replace("\uFFFD", " ");
@@ -125,22 +142,94 @@ public class FileReadWriter {
 
 				try {
 					RaidTracker parsed = gson.fromJson(parser.parse(line), RaidTracker.class);
+					if (parsed == null) {
+						badLines.add(line);
+						continue;
+					}
+					// hand-edited logs (e.g. "challengeMode": true) slip past the text migration above
+					overwriteRTLog |= normalizeChallengeMode(parsed);
 					RTList.add(parsed);
-				} catch (JsonSyntaxException e) {
+				} catch (JsonParseException | IllegalStateException e) {
 					log.warn("Bad line: {}", line);
+					badLines.add(line);
 				}
 			}
-
-			bufferedreader.close();
-
-            if (overwriteRTLog) {
-                updateRTList(RTList, raidType);
-            }
-
-			return RTList;
 		} catch (IOException e) {
 			log.error("Error occurred reading from file", e);
 			return new ArrayList<>();
+		}
+
+		if (isOwnLog) {
+			unparsedLines.put(fileName, badLines);
+
+			if (overwriteRTLog) {
+				backupOnce(fileName, ".pre-1.7.bak");
+				updateRTList(RTList, raidType);
+			}
+		}
+
+		return RTList;
+	}
+
+	/**
+	 * challengeMode used to be a boolean. Gson reads a JSON boolean into a String field as "true"/"false".
+	 *
+	 * @return true if the value was changed
+	 */
+	static boolean normalizeChallengeMode(RaidTracker rt) {
+		String mode = rt.getChallengeMode();
+		if (mode == null) {
+			rt.setChallengeMode("");
+			return true;
+		}
+		if (mode.equalsIgnoreCase("true")) {
+			rt.setChallengeMode("Challenge");
+			return true;
+		}
+		if (mode.equalsIgnoreCase("false")) {
+			rt.setChallengeMode(rt.isInTheatreOfBlood() || rt.isInTombsOfAmascut() ? "" : "Normal");
+			return true;
+		}
+		return false;
+	}
+
+	private static void backupOnce(String fileName, String suffix) {
+		Path source = new File(fileName).toPath();
+		Path backup = new File(fileName + suffix).toPath();
+		if (Files.exists(backup) || !Files.exists(source)) {
+			return;
+		}
+		try {
+			Files.copy(source, backup);
+			log.info("Backed up {} to {}", source, backup);
+		} catch (IOException e) {
+			log.warn("Could not back up {}", source, e);
+		}
+	}
+
+	/**
+	 * Rewrites a log: the raid entries, then any lines that couldn't be parsed when it was last read.
+	 * Written to a temporary file first and then moved over the log, so a failure never leaves a partial file.
+	 */
+	private void rewriteLog(String fileName, List<RaidTracker> RTList) throws IOException {
+		JsonParser parser = new JsonParser();
+		File target = new File(fileName);
+		File temp = new File(fileName + ".tmp");
+
+		try (FileWriter fw = new FileWriter(temp, false)) {
+			for (RaidTracker RT : RTList) {
+				gson.toJson(parser.parse(getJSONString(RT, gson, parser)), fw);
+				fw.append("\n");
+			}
+			for (String line : unparsedLines.getOrDefault(fileName, Collections.emptyList())) {
+				fw.append(line).append("\n");
+			}
+		}
+
+		try {
+			Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+		} catch (IOException e) {
+			Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
 		}
 	}
 
@@ -194,25 +283,18 @@ public class FileReadWriter {
 	// this updates after player leaves to account for purples/pets others receive
 	public void updateRTLog(RaidTracker raidTracker, RaidType raidType) {
 		try {
-			JsonParser parser = new JsonParser();
             String fileName = getRaidFileName(raidType);
 			ArrayList<RaidTracker> RTList = readFromFile(raidType);
 
-			FileWriter fw = new FileWriter(fileName, false); // the true will append the new data
-
-			for (RaidTracker RT : RTList) {
-
+			for (int i = 0; i < RTList.size(); i++) {
+				RaidTracker RT = RTList.get(i);
 				if (RT.getUniqueID().equals(raidTracker.getUniqueID()) && !RT.equals(raidTracker)) {
 					log.debug("writer updated log");
-					RT = raidTracker;
+					RTList.set(i, raidTracker);
 				}
-
-				gson.toJson(parser.parse(getJSONString(RT, gson, parser)), fw);
-
-				fw.append("\n");
 			}
 
-			fw.close();
+			rewriteLog(fileName, RTList);
 		} catch (IOException e) {
 			log.error("Error occurred updating the log", e);
 		}
@@ -220,9 +302,7 @@ public class FileReadWriter {
 
 	public void updateRTList(ArrayList<RaidTracker> RTList, RaidType raidType) {
 		try {
-			JsonParser parser = new JsonParser();
             String fileName = getRaidFileName(raidType);
-			FileWriter fw = new FileWriter(fileName, false); // the true will append the new data
 
 			for (RaidTracker RT : RTList) {
 				if (RT.getLootSplitPaid() > 0) {
@@ -232,14 +312,9 @@ public class FileReadWriter {
                     RT.setSpecialLootInOwnName(!RT.getLootList().isEmpty()
                             && RT.getLootList().get(0).getName().equalsIgnoreCase(RT.getSpecialLoot()));
 				}
-
-				gson.toJson(parser.parse(getJSONString(RT, gson, parser)), fw);
-
-				fw.append("\n");
 			}
 
-			fw.close();
-
+			rewriteLog(fileName, RTList);
 		} catch (IOException e) {
 			log.error("Error occurred updating the log list", e);
 		}

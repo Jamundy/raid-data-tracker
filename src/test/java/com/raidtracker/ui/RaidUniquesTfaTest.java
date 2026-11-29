@@ -33,4 +33,18 @@ public class RaidUniquesTfaTest
 		assertNull(RaidUniques.tfaUniqueForItem(ItemID.TWISTED_BOW));
 		assertTrue(RaidUniques.TFA_UNIQUES.size() == 7);
 	}
+
+	@Test
+	public void uniqueVariantsAreNeverRegularDrops()
+	{
+		java.util.Set<Integer> tfa = RaidUniques.itemIdsWithVariants(RaidUniques.TFA_UNIQUES);
+		assertTrue(tfa.contains(ItemID.ARCHIVISTS_FOLIO) && tfa.contains(ItemID.ARCHIVISTS_FOLIO_EMPTY));
+		assertTrue(tfa.contains(ItemID.ZORYAS_TOME) && tfa.contains(ItemID.ZORYAS_TOME_UNCHARGED));
+		assertTrue(tfa.contains(ItemID.OBLIGATOR) && tfa.contains(ItemID.OBLIGATOR_UNCHARGED));
+		assertTrue(tfa.contains(ItemID.RONDACHE));
+
+		java.util.Set<Integer> toa = RaidUniques.itemIdsWithVariants(RaidUniques.TOA_UNIQUES);
+		assertTrue(toa.contains(ItemID.TUMEKENS_SHADOW_UNCHARGED) && toa.contains(ItemID.TUMEKENS_SHADOW));
+		assertEquals(ItemID.TUMEKENS_SHADOW_UNCHARGED, RaidUniques.TUMEKENS_SHADOW.getItemID());
+	}
 }

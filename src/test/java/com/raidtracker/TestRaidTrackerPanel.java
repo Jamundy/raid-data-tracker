@@ -11,6 +11,7 @@ import junit.framework.TestCase;
 import net.runelite.api.Client;
 import net.runelite.client.game.ItemManager;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
@@ -40,6 +41,7 @@ public class TestRaidTrackerPanel extends TestCase
     }
 
     @Test
+    @Ignore("Reads the original author's own logs from .runelite/raid-data tracker/Canvasba, so it fails on every other machine")
     public void TestFilter() throws ExecutionException, InterruptedException {
         fw.updateUsername("Canvasba");
 

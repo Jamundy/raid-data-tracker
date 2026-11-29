@@ -12,12 +12,29 @@ Logs CoX, ToB, ToA, and The Fractured Archive (TFA) data, like purple splits, to
 </div>
 
 ## Data Storage
-Data is stored at `~/.runelite/raid-data-tracker/RAID/raid_tracker_data.log`, where `RAID` is cox, tob, toa, or tfa. Fractured Archive runs are logged on completion and updated when the reward chest (or Loot Wheelbarrow) is opened.
+Data is stored at `~/.runelite/raid-data tracker/<login>/RAID/raid_tracker_data.log`, where `RAID` is cox, tob, toa, or tfa. Fractured Archive runs are logged on completion and updated when the reward chest (or Loot Wheelbarrow) is opened.
+
+Before converting older logs to the new format, the plugin saves a one-time copy of each log as `raid_tracker_data.log.pre-1.7.bak` next to it.
+
+## Settings
+- **Game modes shown**: main game only (default), Leagues & other modes only, or all game modes. Raids from every mode are still logged.
+- **Characters shown**: the logged-in character (default) or all characters. On a Jagex Account all characters share one log folder; raids logged before account tracking are always shown.
 
 ## Bugs & Problems
-If you find any bugs or problems, feel free to message me on Discord - @raitab.
+Please open an issue on [GitHub](https://github.com/Jamundy/raid-data-tracker/issues).
 
 ## Changelog:
+### v1.8.0
+- Added The Fractured Archive: new TFA tab, purples from the "found something special" broadcast or your own chest, loot claimed later from the Loot Wheelbarrow is still logged
+- Added ToB difficulty tracking and a mode filter (thanks null-zero)
+- Fixed completion counts past 999 being logged as -1
+- Added "Game modes shown" (hides Leagues raids by default) and "Characters shown" settings
+- Fixed relative dates such as "last year" for a drop from a month ago; dates are now shown as e.g. "30 Oct 2026" (thanks tpeace123)
+- Fixed a second CoX purple being valued at the first purple's price
+- Fixed a purple not being logged when its price lookup found nothing, and a crash when the team size was unknown
+- Fixed Tumeken's shadow (and TFA uniques' other variants) also showing up as regular drops
+- Log files are no longer cut short at a blank line, unreadable lines are kept, and rewrites can't leave a half-written file
+
 ### v1.7.0
 - Changes made to support September 30, 2026, update that raised the max cash limit. Big thanks to [@Brettgod1355](https://github.com/Brettgod1355)
 - Maintenance updates

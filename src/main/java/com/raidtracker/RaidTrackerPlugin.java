@@ -790,7 +790,7 @@ public class RaidTrackerPlugin extends Plugin
 					altRT.setSpecialLootInOwnName(altRT.getSpecialLootReceiver().toLowerCase().trim().equals(playerName.toLowerCase().trim()));
 
 
-					altRT.setSpecialLootValue(getItemPrice(itemManager.search(raidTracker.getSpecialLoot()).get(0)));
+					altRT.setSpecialLootValue(getItemPriceByName(altRT.getSpecialLoot()));
 
 					setSplits(altRT);
 
@@ -801,7 +801,7 @@ public class RaidTrackerPlugin extends Plugin
 					raidTracker.setSpecialLootReceiver(message.split(" - ")[0]);
 					raidTracker.setSpecialLoot(message.split(" - ")[1]);
 
-					raidTracker.setSpecialLootValue(getItemPrice(itemManager.search(raidTracker.getSpecialLoot()).get(0)));
+					raidTracker.setSpecialLootValue(getItemPriceByName(raidTracker.getSpecialLoot()));
 
 					raidTracker.setSpecialLootInOwnName(raidTracker.getSpecialLootReceiver().toLowerCase().trim().equals(playerName.toLowerCase().trim()));
 
@@ -815,7 +815,7 @@ public class RaidTrackerPlugin extends Plugin
 				raidTracker.setSpecialLootReceiver(message.split(" found something special: ")[0]);
 				raidTracker.setSpecialLoot(message.split(" found something special: ")[1]);
 
-				raidTracker.setSpecialLootValue(getItemPrice(itemManager.search(raidTracker.getSpecialLoot()).get(0)));
+				raidTracker.setSpecialLootValue(getItemPriceByName(raidTracker.getSpecialLoot()));
 
 				raidTracker.setSpecialLootInOwnName(raidTracker.getSpecialLootReceiver().toLowerCase().trim().equals(playerName.toLowerCase().trim()));
 
@@ -902,7 +902,8 @@ public class RaidTrackerPlugin extends Plugin
 	public void setSplits(RaidTracker raidTracker)
 	{
 
-		long lootSplit = raidTracker.getSpecialLootValue() / raidTracker.getTeamSize();
+		// team size can be unknown (-1) or 0; don't divide by it
+		long lootSplit = raidTracker.getSpecialLootValue() / Math.max(1, raidTracker.getTeamSize());
 
 		long cutoff = config.FFACutoff();
 
@@ -1279,6 +1280,19 @@ public class RaidTrackerPlugin extends Plugin
 	public long getItemPrice(ItemPrice itemPrice) {
 		return itemPrice.getWikiPrice() > 0 ? itemPrice.getWikiPrice() : itemPrice.getPrice();
 	}
+	/**
+	 * Price of the first item matching this name, or 0 if none is found (instead of throwing and
+	 * aborting the purple being logged).
+	 */
+	public long getItemPriceByName(String name) {
+		List<ItemPrice> results = itemManager.search(name);
+		if (results == null || results.isEmpty()) {
+			log.warn("No price found for {}", name);
+			return 0;
+		}
+		return getItemPrice(results.get(0));
+	}
+
 	public long getItemPrice(int itemID) {
 		return itemManager.getItemPrice(itemID) > 0 ? itemManager.getItemPrice(itemID) : itemManager.getItemComposition(itemID).getPrice();
 	}
