@@ -9,6 +9,26 @@ public interface RaidTrackerConfig extends Config
 {
 
 	String CONFIG_GROUP = "raidtracker";
+
+	@ConfigItem(
+		keyName = "gameModeFilter",
+		name = "Game modes shown",
+		description = "Which game modes' raids the panel shows. Leagues, Deadman and other modes are still logged either way."
+	)
+	default GameModeFilter gameModeFilter()
+	{
+		return GameModeFilter.MAIN_GAME;
+	}
+
+	@ConfigItem(
+		keyName = "characterFilter",
+		name = "Characters shown",
+		description = "All characters on a Jagex Account share one log folder. Choose whether the panel shows only the logged-in character's raids. Raids logged before account tracking existed are always shown."
+	)
+	default CharacterFilter characterFilter()
+	{
+		return CharacterFilter.CURRENT;
+	}
 	@ConfigItem(
 		keyName = "defaultFFA",
 		name = "default FFA",

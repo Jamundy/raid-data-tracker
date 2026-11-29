@@ -3,6 +3,7 @@ package com.raidtracker.ui;
 
 import com.google.inject.Inject;
 import com.raidtracker.RaidTracker;
+import com.raidtracker.ProfileFilters;
 import com.raidtracker.RaidTrackerConfig;
 import com.raidtracker.RaidTrackerItem;
 import com.raidtracker.RaidType;
@@ -110,6 +111,10 @@ public class RaidTrackerPanel extends PluginPanel {
 
     @Setter
     private boolean loaded = false;
+
+    // set by the plugin on login; -1 when unknown
+    @Setter
+    private volatile long currentAccountHash = -1;
     private final JPanel panel = new JPanel();
 
     private JButton update;
@@ -1238,7 +1243,7 @@ public class RaidTrackerPanel extends PluginPanel {
 
 
         if (loaded) {
-            mvpAmount = tobRTList.stream().mapToInt(RT -> {
+            mvpAmount = tobRTList.stream().filter(this::matchesProfileFilters).mapToInt(RT -> {
                 if (RT.isMvpInOwnName()) {
                     return 1;
                 }
@@ -2127,6 +2132,9 @@ public class RaidTrackerPanel extends PluginPanel {
                 break;
 		}
 
+        tempRTList = tempRTList.stream().filter(this::matchesProfileFilters)
+            .collect(Collectors.toCollection(ArrayList::new));
+
         switch (teamSizeFilter) {
             case "Solo":
                 tempRTList = tempRTList.stream().filter(RT -> (RT.getTeamSize() == 1))
@@ -2217,6 +2225,14 @@ public class RaidTrackerPanel extends PluginPanel {
         return raidTrackers.stream()
             .filter(rt -> rt.getDate() > cutoff)
             .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * Game mode (#16) and character (#6) filters, applied to every raid tab.
+     */
+    boolean matchesProfileFilters(RaidTracker RT) {
+        return ProfileFilters.matches(RT.getProfileType(), RT.getAccountHash(),
+            config.gameModeFilter(), config.characterFilter(), currentAccountHash);
     }
 
     public EnumSet<RaidUniques> getUniquesList() {

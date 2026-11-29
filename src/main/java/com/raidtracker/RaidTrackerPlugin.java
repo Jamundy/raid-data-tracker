@@ -336,7 +336,11 @@ public class RaidTrackerPlugin extends Plugin
             isFirstGameTick = false;
             raidTracker.setProfileType(String.valueOf(RuneScapeProfileType.getCurrent(client)));
             raidTracker.setAccountHash(client.getAccountHash());
-            SwingUtilities.invokeLater(() -> panel.loadRTList());
+            final long accountHash = client.getAccountHash();
+            SwingUtilities.invokeLater(() -> {
+                panel.setCurrentAccountHash(accountHash);
+                panel.loadRTList();
+            });
         }
 
 		int WIDGET_TIMER = WidgetUtil.packComponentId(InterfaceID.TOA_HUD, TOA_TIMER_WIDGET_ID);
