@@ -364,16 +364,8 @@ public class SplitChanger extends JPanel {
     }
 
     EnumSet<RaidUniques> getUniquesList() {
-		switch (raidTrackerPanel.getSelectedRaidTab()) {
-            case COX:
-                return RaidUniques.COX_UNIQUES;
-			case TOB:
-				return RaidUniques.TOB_UNIQUES;
-			case TOA:
-				return RaidUniques.TOA_UNIQUES;
-            default:
-                return null;
-		}
+        // one source of truth for which uniques belong to which raid tab (includes TFA)
+        return raidTrackerPanel.getUniquesList();
     }
 
     //from stackoverflow

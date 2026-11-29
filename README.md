@@ -25,7 +25,7 @@ Please open an issue on [GitHub](https://github.com/Jamundy/raid-data-tracker/is
 
 ## Changelog:
 ### v1.8.0
-- Added The Fractured Archive: new TFA tab, purples from the "found something special" broadcast or your own chest, loot claimed later from the Loot Wheelbarrow is still logged
+- Added The Fractured Archive: new TFA tab with uniques, splits, overall time and regular drops; purples from the "found something special" broadcast or your own chest; loot claimed later from the Loot Wheelbarrow is still logged
 - Added ToB difficulty tracking and a mode filter (thanks null-zero)
 - Fixed completion counts past 999 being logged as -1
 - Added "Game modes shown" (hides Leagues raids by default) and "Characters shown" settings

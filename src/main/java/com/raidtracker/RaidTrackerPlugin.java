@@ -84,6 +84,8 @@ public class RaidTrackerPlugin extends Plugin
 	private static final String SPECIAL_LOOT_MESSAGE = " found something special: ";
 	private static final Pattern TFA_COUNT_PATTERN = Pattern.compile("count is:?\\s*([0-9,]+)");
 	private static final long TFA_SPECIAL_LOOT_WINDOW_MS = 30_000;
+	// same wording PR #20 (Discojanne) matches from real runs
+	private static final Pattern TFA_TOTAL_TIME_PATTERN = Pattern.compile("^The Fractured Archive: Total completion time: (?<duration>(?:\\d+:)?\\d+:\\d+(?:\\.\\d+)?)");
 	private static final int[] TFA_PARTY_VARBITS = {
 		VarbitID.TFA_CLIENT_P0, VarbitID.TFA_CLIENT_P1, VarbitID.TFA_CLIENT_P2, VarbitID.TFA_CLIENT_P3,
 		VarbitID.TFA_CLIENT_P4, VarbitID.TFA_CLIENT_P5, VarbitID.TFA_CLIENT_P6, VarbitID.TFA_CLIENT_P7,
@@ -122,6 +124,9 @@ public class RaidTrackerPlugin extends Plugin
 	// "found something special" messages seen just before a TFA completion message
 	private final List<String> recentSpecialLootMessages = new ArrayList<>();
 	private long lastSpecialLootMessageTime = 0;
+	// a TFA total time seen just before its completion message
+	private int pendingTfaRaidTime = -1;
+	private long pendingTfaRaidTimeAt = 0;
 	private boolean raidStarted = false;
 
 	private static final WorldPoint TEMP_LOCATION = new WorldPoint(3360, 5152, 2);
@@ -960,6 +965,25 @@ public class RaidTrackerPlugin extends Plugin
 
 		String message = Text.removeTags(event.getMessage()).replace('\u00A0', ' ');
 
+		Matcher time = TFA_TOTAL_TIME_PATTERN.matcher(message);
+		if (time.find())
+		{
+			int seconds = stringTimeToSeconds(time.group("duration"));
+			if (raidTracker.isInFracturedArchive() && raidTracker.isRaidComplete() && raidTracker.getRaidTime() <= 0)
+			{
+				raidTracker.setRaidTime(seconds);
+				fw.updateRTLog(raidTracker, RaidType.TFA);
+				final RaidTracker rt = raidTracker;
+				SwingUtilities.invokeLater(() -> panel.addDropToPanel(rt));
+			}
+			else
+			{
+				pendingTfaRaidTime = seconds;
+				pendingTfaRaidTimeAt = System.currentTimeMillis();
+			}
+			return;
+		}
+
 		if (message.contains(SPECIAL_LOOT_MESSAGE))
 		{
 			if (raidTracker.isInFracturedArchive() && raidTracker.isRaidComplete())
@@ -1015,6 +1039,12 @@ public class RaidTrackerPlugin extends Plugin
 			}
 		}
 		recentSpecialLootMessages.clear();
+
+		if (pendingTfaRaidTime > 0 && System.currentTimeMillis() - pendingTfaRaidTimeAt <= TFA_SPECIAL_LOOT_WINDOW_MS)
+		{
+			raidTracker.setRaidTime(pendingTfaRaidTime);
+		}
+		pendingTfaRaidTime = -1;
 
 		fw.writeToFile(raidTracker);
 		final RaidTracker rt = raidTracker;

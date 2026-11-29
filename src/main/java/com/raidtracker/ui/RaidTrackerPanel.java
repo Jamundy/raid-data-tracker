@@ -333,7 +333,8 @@ public class RaidTrackerPanel extends PluginPanel {
         if (selectedRaidTab.equals(RaidType.TOB) && config.showMVPs()) {
             panel.add(mvpPanel);
             panel.add(Box.createRigidArea(new Dimension(0, 5)));
-        } else if (config.showPoints()) {
+        } else if (config.showPoints() && !selectedRaidTab.equals(RaidType.TFA)) {
+            // points aren't tracked for The Fractured Archive
             panel.add(pointsPanel);
             panel.add(Box.createRigidArea(new Dimension(0, 5)));
         }

@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 import com.google.inject.Inject;
 import com.raidtracker.RaidTracker;
@@ -43,6 +42,9 @@ public class FileReadWriter {
 	private String tfaDir;
     private String defaultDir;
 
+	// Log I/O happens on both the Swing thread (panel) and the client thread (plugin);
+	// the public read/write methods are synchronized so they take turns.
+
 	// lines of each log that couldn't be parsed; written back unchanged whenever the log is rewritten
 	private final Map<String, List<String>> unparsedLines = new ConcurrentHashMap<>();
 
@@ -50,7 +52,7 @@ public class FileReadWriter {
     @Setter
 	private Gson gson;
 
-    public void writeToFile(RaidTracker raidTracker) {
+    public synchronized void writeToFile(RaidTracker raidTracker) {
         String fileName;
 		if (raidTracker.isInTheatreOfBlood()) {
             fileName = getRaidFileName(RaidType.TOB);
@@ -99,7 +101,7 @@ public class FileReadWriter {
         return RTJson.toString().replace("\\\"", "\"").replace("\"[", "[").replace("]\"", "]");
 	}
 
-    public ArrayList<RaidTracker> readFromFile(String alternateFile, RaidType raidType) {
+    public synchronized ArrayList<RaidTracker> readFromFile(String alternateFile, RaidType raidType) {
         String fileName = getRaidFileName(raidType);
         boolean overwriteRTLog = false;
 		boolean isOwnLog = alternateFile.length() == 0;
@@ -214,22 +216,27 @@ public class FileReadWriter {
 	private void rewriteLog(String fileName, List<RaidTracker> RTList) throws IOException {
 		JsonParser parser = new JsonParser();
 		File target = new File(fileName);
-		File temp = new File(fileName + ".tmp");
-
-		try (FileWriter fw = new FileWriter(temp, false)) {
-			for (RaidTracker RT : RTList) {
-				gson.toJson(parser.parse(getJSONString(RT, gson, parser)), fw);
-				fw.append("\n");
-			}
-			for (String line : unparsedLines.getOrDefault(fileName, Collections.emptyList())) {
-				fw.append(line).append("\n");
-			}
-		}
+		File temp = File.createTempFile("raid_tracker_data", ".tmp", target.getParentFile());
 
 		try {
-			Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-		} catch (IOException e) {
-			Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			try (FileWriter fw = new FileWriter(temp, false)) {
+				for (RaidTracker RT : RTList) {
+					gson.toJson(parser.parse(getJSONString(RT, gson, parser)), fw);
+					fw.append("\n");
+				}
+				for (String line : unparsedLines.getOrDefault(fileName, Collections.emptyList())) {
+					fw.append(line).append("\n");
+				}
+			}
+
+			try {
+				Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (IOException e) {
+				Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+		} finally {
+			// only still there if something failed; the original log is untouched in that case
+			Files.deleteIfExists(temp.toPath());
 		}
 	}
 
@@ -241,7 +248,7 @@ public class FileReadWriter {
 		return readFromFile("", raidType);
 	}
 
-    public void createFolders() {
+    public synchronized void createFolders() {
 		File dir = new File(RUNELITE_DIR, "raid-data tracker");
 		IGNORE_RESULT(dir.mkdir());
 		dir = new File(dir, username);
@@ -273,7 +280,7 @@ public class FileReadWriter {
 		}
 	}
 
-	public void updateUsername(final String username) {
+	public synchronized void updateUsername(final String username) {
 		this.username = username;
 		createFolders();
 	}
@@ -281,7 +288,7 @@ public class FileReadWriter {
 	// Used for making sure ToA loot and points is accurate
 	// Initial write made on reward chest interface opened,
 	// this updates after player leaves to account for purples/pets others receive
-	public void updateRTLog(RaidTracker raidTracker, RaidType raidType) {
+	public synchronized void updateRTLog(RaidTracker raidTracker, RaidType raidType) {
 		try {
             String fileName = getRaidFileName(raidType);
 			ArrayList<RaidTracker> RTList = readFromFile(raidType);
@@ -300,7 +307,7 @@ public class FileReadWriter {
 		}
 	}
 
-	public void updateRTList(ArrayList<RaidTracker> RTList, RaidType raidType) {
+	public synchronized void updateRTList(ArrayList<RaidTracker> RTList, RaidType raidType) {
 		try {
             String fileName = getRaidFileName(raidType);
 
@@ -320,7 +327,7 @@ public class FileReadWriter {
 		}
 	}
 
-    public RaidTracker getUnclaimedRewardsRT(long accountHash, RaidType raidType) {
+    public synchronized RaidTracker getUnclaimedRewardsRT(long accountHash, RaidType raidType) {
         ArrayList<RaidTracker> logs = readFromFile(raidType);
 
         logs = logs.stream().filter(
@@ -334,7 +341,7 @@ public class FileReadWriter {
         return lastLog.isChestOpened() ? null : lastLog;
     }
 
-	public boolean delete(RaidType raidType) {
+	public synchronized boolean delete(RaidType raidType) {
         File newFile = new File(getRaidFileName(raidType));
 
 		boolean isDeleted = newFile.delete();
