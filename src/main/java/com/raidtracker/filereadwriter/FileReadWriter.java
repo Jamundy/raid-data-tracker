@@ -33,6 +33,7 @@ public class FileReadWriter {
 	private String coxDir;
 	private String tobDir;
 	private String toaDir;
+	private String tfaDir;
     private String defaultDir;
 
 	@Inject
@@ -47,6 +48,8 @@ public class FileReadWriter {
             fileName = getRaidFileName(RaidType.TOA);
 		} else if (raidTracker.isInRaidChambers()) {
             fileName = getRaidFileName(RaidType.COX);
+		} else if (raidTracker.isInFracturedArchive()) {
+            fileName = getRaidFileName(RaidType.TFA);
 		} else {
             fileName = getRaidFileName(null);
 			log.warn("writeToFile called without an inRaid flag set.", new IllegalStateException());
@@ -144,20 +147,24 @@ public class FileReadWriter {
 		File dir_cox = new File(dir, "cox");
 		File dir_tob = new File(dir, "tob");
 		File dir_toa = new File(dir, "toa");
+		File dir_tfa = new File(dir, "tfa");
         File dir_default = new File(dir, "unknown");
 		IGNORE_RESULT(dir_cox.mkdir());
 		IGNORE_RESULT(dir_tob.mkdir());
 		IGNORE_RESULT(dir_toa.mkdir());
+		IGNORE_RESULT(dir_tfa.mkdir());
         IGNORE_RESULT(dir_default.mkdir());
 		this.coxDir = dir_cox.getAbsolutePath();
 		this.tobDir = dir_tob.getAbsolutePath();
 		this.toaDir = dir_toa.getAbsolutePath();
+		this.tfaDir = dir_tfa.getAbsolutePath();
         this.defaultDir = dir_default.getAbsolutePath();
 
 		try {
             IGNORE_RESULT(new File(getRaidFileName(RaidType.COX)).createNewFile());
             IGNORE_RESULT(new File(getRaidFileName(RaidType.TOB)).createNewFile());
             IGNORE_RESULT(new File(getRaidFileName(RaidType.TOA)).createNewFile());
+            IGNORE_RESULT(new File(getRaidFileName(RaidType.TFA)).createNewFile());
             IGNORE_RESULT(new File(getRaidFileName(null)).createNewFile());
 		} catch (IOException e) {
 			log.error("Error occurred creating new files", e);
@@ -270,6 +277,8 @@ public class FileReadWriter {
                 return tobDir + DATA_FILE_NAME;
 			case TOA:
                 return toaDir + DATA_FILE_NAME;
+			case TFA:
+                return tfaDir + DATA_FILE_NAME;
             default:
                 return defaultDir + DATA_FILE_NAME;
 		}

@@ -2,7 +2,7 @@
 
 ### Can be installed through the RuneLite Plugin Hub, under the name `Raid Data Tracker`
 
-Logs CoX, ToB, and ToA data, like purple splits, total points (in COX), or the amount of MVPs (in TOB). The data can be viewed in a side panel.
+Logs CoX, ToB, ToA, and The Fractured Archive (TFA) data, like purple splits, total points (in COX), or the amount of MVPs (in TOB). The data can be viewed in a side panel.
 
 ## Images
 <div class="row">
@@ -12,7 +12,7 @@ Logs CoX, ToB, and ToA data, like purple splits, total points (in COX), or the a
 </div>
 
 ## Data Storage
-Data is stored at `~/.runelite/raid-data-tracker/RAID/raid_tracker_data.log`, where `RAID` is either cox, tob, or toa.
+Data is stored at `~/.runelite/raid-data-tracker/RAID/raid_tracker_data.log`, where `RAID` is cox, tob, toa, or tfa. Fractured Archive runs are logged on completion and updated when the reward chest (or Loot Wheelbarrow) is opened.
 
 ## Bugs & Problems
 If you find any bugs or problems, feel free to message me on Discord - @raitab.

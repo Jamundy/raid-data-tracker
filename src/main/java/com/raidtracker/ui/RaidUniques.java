@@ -40,7 +40,15 @@ public enum RaidUniques {
     MASORI_BODY("Masori body", ItemID.MASORI_BODY),
     MASORI_CHAPS("Masori chaps", ItemID.MASORI_CHAPS),
     TUMEKENS_SHADOW("Tumeken's shadow (uncharged)", ItemID.TUMEKENS_SHADOW),
-    TUMEKENS_GUARDIAN("Tumeken's guardian", ItemID.WARDENPET_TUMEKEN);
+    TUMEKENS_GUARDIAN("Tumeken's guardian", ItemID.WARDENPET_TUMEKEN),
+
+    ARCHIVISTS_FOLIO("Archivist's folio (inert)", ItemID.ARCHIVISTS_FOLIO_EMPTY),
+    HORN_OF_BRAN("Horn of Bran", ItemID.TFA_ZEAL_REWARD),
+    ZORYAS_TOME("Zorya's tome (uncharged)", ItemID.ZORYAS_TOME_UNCHARGED),
+    RONDACHE("Rondache", ItemID.RONDACHE),
+    ASCENSION_CROSSBOWS("Ascension crossbows", ItemID.ASCENSION_CROSSBOWS),
+    OBLIGATOR("Obligator (uncharged)", ItemID.OBLIGATOR_UNCHARGED),
+    ORION("Orion", ItemID.OCELLUSPET);
 
     @Getter
     private final String name;
@@ -76,6 +84,52 @@ public enum RaidUniques {
         TUMEKENS_SHADOW,
         TUMEKENS_GUARDIAN
     );
+
+    public static final EnumSet<RaidUniques> TFA_UNIQUES = EnumSet.of(
+        ARCHIVISTS_FOLIO,
+        HORN_OF_BRAN,
+        ZORYAS_TOME,
+        RONDACHE,
+        ASCENSION_CROSSBOWS,
+        OBLIGATOR,
+        ORION
+    );
+
+    /**
+     * Finds a Fractured Archive unique from an item name, e.g. from a "found something special" message.
+     * Matches on the base name so charged, uncharged and inert variants all resolve.
+     */
+    public static RaidUniques findTfaUnique(String itemName) {
+        String name = itemName.toLowerCase().trim();
+        for (RaidUniques unique : TFA_UNIQUES) {
+            String base = unique.getName().toLowerCase().replaceAll(" \\((uncharged|inert)\\)$", "");
+            if (name.startsWith(base)) {
+                return unique;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds a Fractured Archive unique from an item ID, including charged/uncharged/inert variants.
+     */
+    public static RaidUniques tfaUniqueForItem(int itemId) {
+        switch (itemId) {
+            case ItemID.ARCHIVISTS_FOLIO:
+                return ARCHIVISTS_FOLIO;
+            case ItemID.ZORYAS_TOME:
+                return ZORYAS_TOME;
+            case ItemID.OBLIGATOR:
+                return OBLIGATOR;
+            default:
+                for (RaidUniques unique : TFA_UNIQUES) {
+                    if (unique.getItemID() == itemId) {
+                        return unique;
+                    }
+                }
+                return null;
+        }
+    }
 
     public static final EnumSet<RaidUniques> TOB_UNIQUES = EnumSet.of(
         AVERNIC,

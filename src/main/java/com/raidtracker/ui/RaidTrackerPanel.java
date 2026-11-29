@@ -101,10 +101,12 @@ public class RaidTrackerPanel extends PluginPanel {
     private ArrayList<RaidTracker> coxRTList;
     private ArrayList<RaidTracker> tobRTList;
 	private ArrayList<RaidTracker> toaRTList;
+	private ArrayList<RaidTracker> tfaRTList;
 
     private final HashMap<String, RaidTracker> coxUUIDMap = new LinkedHashMap<>();
     private final HashMap<String, RaidTracker> tobUUIDMap = new LinkedHashMap<>();
 	private final HashMap<String, RaidTracker> toaUUIDMap = new LinkedHashMap<>();
+	private final HashMap<String, RaidTracker> tfaUUIDMap = new LinkedHashMap<>();
 
     @Setter
     private boolean loaded = false;
@@ -388,7 +390,7 @@ public class RaidTrackerPanel extends PluginPanel {
 
 
         final JPanel buttonWrapper = new JPanel();
-        buttonWrapper.setLayout(new GridLayout(0, 3));
+        buttonWrapper.setLayout(new GridLayout(0, 4));
         buttonWrapper.setBorder(new EmptyBorder(5, 0, 0, 0));
 
         JPanel coxButtonWrapper = new JPanel();
@@ -402,6 +404,10 @@ public class RaidTrackerPanel extends PluginPanel {
 		JPanel toaButtonWrapper = new JPanel();
 		toaButtonWrapper.setLayout(new GridLayout(0, 1));
 		JButton toaButton = new JButton();
+
+		JPanel tfaButtonWrapper = new JPanel();
+		tfaButtonWrapper.setLayout(new GridLayout(0, 1));
+		JButton tfaButton = new JButton();
 
         coxButton.setText("CoX");
         coxButton.setForeground(Color.white);
@@ -475,13 +481,39 @@ public class RaidTrackerPanel extends PluginPanel {
 			}
 		});
 
+		tfaButton.setText("TFA");
+		tfaButton.setForeground(Color.white);
+		tfaButton.setFont(FontManager.getRunescapeSmallFont());
+		tfaButton.setContentAreaFilled(false);
+		tfaButton.setOpaque(false);
+		tfaButton.setFocusable(false);
+		tfaButton.setBorderPainted(false);
+		tfaButton.setBorder(new EmptyBorder(10, 0, 10, 0));
+
+		if (selectedRaidTab.equals(RaidType.TFA)) {
+			tfaButtonWrapper.setBorder(new MatteBorder(1, 1, 0, 1, ColorScheme.LIGHT_GRAY_COLOR.darker()));
+		} else {
+			tfaButtonWrapper.setBorder(new MatteBorder(0, 0, 1, 0, ColorScheme.LIGHT_GRAY_COLOR.darker()));
+		}
+
+		tfaButton.setFocusPainted(false);
+		tfaButton.setToolTipText("Show The Fractured Archive Loot");
+		tfaButton.addActionListener(e -> {
+			if (!selectedRaidTab.equals(RaidType.TFA)) {
+				selectedRaidTab = RaidType.TFA;
+				updateView();
+			}
+		});
+
         coxButtonWrapper.add(coxButton);
         tobButtonWrapper.add(tobButton);
 		toaButtonWrapper.add(toaButton);
+		tfaButtonWrapper.add(tfaButton);
 
         buttonWrapper.add(coxButtonWrapper);
         buttonWrapper.add(tobButtonWrapper);
 		buttonWrapper.add(toaButtonWrapper);
+		buttonWrapper.add(tfaButtonWrapper);
 
         JPanel titleLabelWrapper = new JPanel();
         JLabel titleLabel = new JLabel("Raid Data Tracker");
@@ -846,6 +878,14 @@ public class RaidTrackerPanel extends PluginPanel {
 					toaRTList = new ArrayList<>(toaUUIDMap.values());
 					fw.updateRTList(toaRTList, RaidType.TOA);
 					break;
+				case TFA:
+					SCList.forEach(SC -> {
+						RaidTracker tempRaidTracker = SC.getRaidTracker();
+						tfaUUIDMap.put(tempRaidTracker.getUniqueID(), tempRaidTracker);
+					});
+					tfaRTList = new ArrayList<>(tfaUUIDMap.values());
+					fw.updateRTList(tfaRTList, RaidType.TFA);
+					break;
 				default:
                     log.error("Unexpected selectedRaidTab value, unable to update purple splits.");
                     break;
@@ -1004,6 +1044,7 @@ public class RaidTrackerPanel extends PluginPanel {
                 });
 				break;
 			case TOA:
+			case TFA:
 				teamSize = new JComboBox<>(new String [] {
                     "All Sizes",
                     "Solo",
@@ -1767,6 +1808,12 @@ public class RaidTrackerPanel extends PluginPanel {
 			toaUUIDMap.put(RT.getUniqueID(), RT);
 		}
 
+		tfaRTList = fw.readFromFile(RaidType.TFA);
+
+		for (RaidTracker RT : tfaRTList) {
+			tfaUUIDMap.put(RT.getUniqueID(), RT);
+		}
+
         loaded = true;
         updateView();
     }
@@ -1875,6 +1922,8 @@ public class RaidTrackerPanel extends PluginPanel {
             tobRTList.add(RT);
         } else if (RT.isInTombsOfAmascut()) {
 			toaRTList.add(RT);
+		} else if (RT.isInFracturedArchive()) {
+			tfaRTList.add(RT);
 		} else {
             log.error("New drop detected but no inRaid flags set.");
         }
@@ -1902,6 +1951,9 @@ public class RaidTrackerPanel extends PluginPanel {
         } else if (RT.isInTombsOfAmascut()) {
             toaUUIDMap.put(RT.getUniqueID(), RT);
             toaRTList = updateRTList ? new ArrayList<>(toaUUIDMap.values()) : toaRTList;
+        } else if (RT.isInFracturedArchive()) {
+            tfaUUIDMap.put(RT.getUniqueID(), RT);
+            tfaRTList = updateRTList ? new ArrayList<>(tfaUUIDMap.values()) : tfaRTList;
         } else {
             log.error("Drop update detected but no inRaid flags set.");
         }
@@ -2040,6 +2092,9 @@ public class RaidTrackerPanel extends PluginPanel {
 				tempRTList = toaRTList.stream().filter(RT -> RT.getRaidLevel() >= raidLevelFilterLow && RT.getRaidLevel() <= raidLevelFilterHigh)
 					.collect(Collectors.toCollection(ArrayList::new));
 				break;
+			case TFA:
+				tempRTList = tfaRTList;
+				break;
 			default:
                 tempRTList = new ArrayList<>();
                 break;
@@ -2145,6 +2200,8 @@ public class RaidTrackerPanel extends PluginPanel {
                 return RaidUniques.TOB_UNIQUES;
 			case TOA:
                 return RaidUniques.TOA_UNIQUES;
+			case TFA:
+                return RaidUniques.TFA_UNIQUES;
 			default:
                 return null;
 		}

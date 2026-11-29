@@ -8,6 +8,7 @@ import com.raidtracker.toapointstracker.module.ComponentManager;
 import com.raidtracker.toapointstracker.module.TombsOfAmascutModule;
 import com.raidtracker.toapointstracker.pointstracker.PointsTracker;
 import com.raidtracker.ui.RaidTrackerPanel;
+import com.raidtracker.ui.RaidUniques;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
@@ -48,6 +49,7 @@ import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -76,6 +78,15 @@ public class RaidTrackerPlugin extends Plugin
 	private static final Pattern TOA_COMPLETION_PATTERN = Pattern.compile(".*Tombs of Amascut(?:: (?<mode>.*) Mode)? (?<type>total|challenge) completion time:.*?(?<duration>(?:(?:(?<hours>\\d+):)?(?<minutes>\\d+):)?(?<seconds>\\d{1,2})(?:\\.(?<milliseconds>\\d+))?)(?:\\. )?.*");
 	private static final String TOA_EVENT_NAMESPACE = "tombs-of-amascut";
 	private static final String TOA_EVENT_NAME_POINTS = "raidCompletedPoints";
+
+	private static final String TFA_COMPLETION_MESSAGE = "Your completed Fractured Archive count is";
+	private static final String SPECIAL_LOOT_MESSAGE = " found something special: ";
+	private static final Pattern TFA_COUNT_PATTERN = Pattern.compile("count is:?\\s*([0-9,]+)");
+	private static final long TFA_SPECIAL_LOOT_WINDOW_MS = 30_000;
+	private static final int[] TFA_PARTY_VARBITS = {
+		VarbitID.TFA_CLIENT_P0, VarbitID.TFA_CLIENT_P1, VarbitID.TFA_CLIENT_P2, VarbitID.TFA_CLIENT_P3,
+		VarbitID.TFA_CLIENT_P4, VarbitID.TFA_CLIENT_P5, VarbitID.TFA_CLIENT_P6, VarbitID.TFA_CLIENT_P7,
+	};
 
     private static final int TOA_TIMER_WIDGET_ID = 46;
 
@@ -106,6 +117,10 @@ public class RaidTrackerPlugin extends Plugin
     @Inject
 	private FileReadWriter fw;
 	private boolean writerStarted = false;
+
+	// "found something special" messages seen just before a TFA completion message
+	private final List<String> recentSpecialLootMessages = new ArrayList<>();
+	private long lastSpecialLootMessageTime = 0;
 	private boolean raidStarted = false;
 
 	private static final WorldPoint TEMP_LOCATION = new WorldPoint(3360, 5152, 2);
@@ -184,6 +199,13 @@ public class RaidTrackerPlugin extends Plugin
 		boolean tempInRaid = client.getVarbitValue(VarbitID.RAIDS_CLIENT_INDUNGEON) == 1;
 		boolean tempInTob = client.getVarbitValue(VarbitID.TOB_CLIENT_PARTYSTATUS) > 1;
 		boolean tempInToa = client.getVarbitValue(VarbitID.TOA_CLIENT_RAID_LEVEL) > 0;
+
+		// A Fractured Archive run is logged at completion; drop it from memory before tracking another raid
+		if ((tempInRaid || tempInTob || tempInToa) && raidTracker.isInFracturedArchive()) {
+			boolean loggedIn = raidTracker.isLoggedIn();
+			reset();
+			raidTracker.setLoggedIn(loggedIn);
+		}
 
 		// if the player's raid state has changed
 		if (tempInRaid ^ raidTracker.isInRaidChambers()) {
@@ -298,6 +320,7 @@ public class RaidTrackerPlugin extends Plugin
 			return;
 		}
 
+		checkTfaChatMessage(event);
 		checkChatMessage(event, raidTracker);
 	}
 
@@ -493,6 +516,9 @@ public class RaidTrackerPlugin extends Plugin
                     panel.addDrop(raidTracker);
                     writerStarted = false;
                 });
+                break;
+            case (InterfaceID.TFA_CHESTS):
+                handleTfaChestOpened();
                 break;
             case (InterfaceID.TOA_LOBBY):
                 SwingUtilities.invokeLater(() -> panel.showWarningView());
@@ -907,6 +933,212 @@ public class RaidTrackerPlugin extends Plugin
 					});
 				});
 		return lootList;
+	}
+
+	/**
+	 * The Fractured Archive tracking.
+	 *
+	 * A log entry is written as soon as the completion count message appears and is then updated
+	 * when the reward chest is opened. This also covers loot claimed later from the lobby
+	 * Loot Wheelbarrow, including after a relog or world hop.
+	 */
+	private void checkTfaChatMessage(ChatMessage event)
+	{
+		if (event.getType() != ChatMessageType.GAMEMESSAGE
+			&& event.getType() != ChatMessageType.SPAM
+			&& event.getType() != ChatMessageType.FRIENDSCHATNOTIFICATION)
+		{
+			return;
+		}
+
+		String message = Text.removeTags(event.getMessage()).replace('\u00A0', ' ');
+
+		if (message.contains(SPECIAL_LOOT_MESSAGE))
+		{
+			if (raidTracker.isInFracturedArchive() && raidTracker.isRaidComplete())
+			{
+				if (applyTfaSpecialLoot(raidTracker, message))
+				{
+					fw.updateRTLog(raidTracker, RaidType.TFA);
+					final RaidTracker rt = raidTracker;
+					SwingUtilities.invokeLater(() -> panel.addDropToPanel(rt));
+				}
+			}
+			else if (!raidTracker.isInRaidChambers() && !raidTracker.isInTheatreOfBlood() && !raidTracker.isInTombsOfAmascut())
+			{
+				// may belong to a TFA completion that hasn't been announced yet
+				if (System.currentTimeMillis() - lastSpecialLootMessageTime > TFA_SPECIAL_LOOT_WINDOW_MS)
+				{
+					recentSpecialLootMessages.clear();
+				}
+				recentSpecialLootMessages.add(message);
+				lastSpecialLootMessageTime = System.currentTimeMillis();
+			}
+			return;
+		}
+
+		if (event.getType() == ChatMessageType.FRIENDSCHATNOTIFICATION || !message.startsWith(TFA_COMPLETION_MESSAGE))
+		{
+			return;
+		}
+
+		// A previous TFA run whose chest was never opened is already logged; start fresh.
+		if (raidTracker.isInFracturedArchive())
+		{
+			reset();
+		}
+
+		raidTracker.setLoggedIn(true);
+		raidTracker.setInFracturedArchive(true);
+		raidTracker.setRaidComplete(true);
+		raidTracker.setDate(System.currentTimeMillis());
+		raidTracker.setTeamSize(getTfaTeamSize());
+
+		Matcher m = TFA_COUNT_PATTERN.matcher(message);
+		if (m.find())
+		{
+			raidTracker.setCompletionCount(parseInt(m.group(1).replace(",", "")));
+		}
+
+		if (System.currentTimeMillis() - lastSpecialLootMessageTime <= TFA_SPECIAL_LOOT_WINDOW_MS)
+		{
+			for (String specialLootMessage : recentSpecialLootMessages)
+			{
+				applyTfaSpecialLoot(raidTracker, specialLootMessage);
+			}
+		}
+		recentSpecialLootMessages.clear();
+
+		fw.writeToFile(raidTracker);
+		final RaidTracker rt = raidTracker;
+		SwingUtilities.invokeLater(() -> panel.addDrop(rt));
+	}
+
+	private void handleTfaChestOpened()
+	{
+		RaidTracker tfaRT = raidTracker;
+		boolean current = tfaRT.isInFracturedArchive() && tfaRT.isRaidComplete() && !tfaRT.isChestOpened();
+
+		if (!current)
+		{
+			tfaRT = fw.getUnclaimedRewardsRT(client.getAccountHash(), RaidType.TFA);
+			if (tfaRT == null)
+			{
+				return;
+			}
+			log.debug("Found unclaimed Fractured Archive rewards log");
+		}
+
+		ItemContainer rewardItemContainer = client.getItemContainer(InventoryID.TFA_CHESTS);
+		if (rewardItemContainer == null)
+		{
+			return;
+		}
+
+		Item[] items = rewardItemContainer.getItems();
+		tfaRT.setChestOpened(true);
+		tfaRT.setLootList(lootListFactory(items));
+		applyTfaPersonalUnique(tfaRT, items);
+
+		fw.updateRTLog(tfaRT, RaidType.TFA);
+
+		final RaidTracker rt = tfaRT;
+		SwingUtilities.invokeLater(() -> panel.addDropToPanel(rt));
+
+		if (current)
+		{
+			reset();
+		}
+	}
+
+	private boolean applyTfaSpecialLoot(RaidTracker rt, String message)
+	{
+		if (!rt.getSpecialLoot().isEmpty())
+		{
+			return false;
+		}
+
+		String[] parts = message.split(SPECIAL_LOOT_MESSAGE, 2);
+		if (parts.length != 2)
+		{
+			return false;
+		}
+
+		String receiver = parts[0].trim();
+		String itemName = parts[1].trim().replaceAll("\\.$", "");
+		RaidUniques unique = RaidUniques.findTfaUnique(itemName);
+		if (unique == null || unique == RaidUniques.ORION)
+		{
+			return false;
+		}
+
+		rt.setSpecialLootReceiver(receiver);
+		rt.setSpecialLoot(unique.getName());
+		rt.setSpecialLootValue(getItemPrice(unique.getItemID()));
+		rt.setSpecialLootInOwnName(receiver.equalsIgnoreCase(getLocalPlayerName()));
+		setTfaSplits(rt);
+		return true;
+	}
+
+	/**
+	 * Fallback for when no purple announcement was seen: if the player's own chest holds a unique, record it.
+	 */
+	private void applyTfaPersonalUnique(RaidTracker rt, Item[] items)
+	{
+		if (!rt.getSpecialLoot().isEmpty() || items == null)
+		{
+			return;
+		}
+
+		for (Item item : items)
+		{
+			RaidUniques unique = RaidUniques.tfaUniqueForItem(item.getId());
+			if (unique != null && unique != RaidUniques.ORION)
+			{
+				rt.setSpecialLootReceiver(getLocalPlayerName());
+				rt.setSpecialLoot(unique.getName());
+				rt.setSpecialLootValue(getItemPrice(unique.getItemID()));
+				rt.setSpecialLootInOwnName(true);
+				setTfaSplits(rt);
+				return;
+			}
+		}
+	}
+
+	private void setTfaSplits(RaidTracker rt)
+	{
+		if (rt.getTeamSize() > 0)
+		{
+			setSplits(rt);
+		}
+		else if (rt.isSpecialLootInOwnName())
+		{
+			// team size unknown: treat as free-for-all rather than dividing by an invalid size
+			rt.setFreeForAll(true);
+			rt.setLootSplitReceived(rt.getSpecialLootValue());
+		}
+	}
+
+	private int getTfaTeamSize()
+	{
+		int size = 0;
+		for (int varbit : TFA_PARTY_VARBITS)
+		{
+			if (client.getVarbitValue(varbit) != 0)
+			{
+				size++;
+			}
+		}
+		return size > 0 ? size : -1;
+	}
+
+	private String getLocalPlayerName()
+	{
+		if (client.getLocalPlayer() != null && client.getLocalPlayer().getName() != null)
+		{
+			return Text.toJagexName(client.getLocalPlayer().getName());
+		}
+		return "";
 	}
 
 	private void checkRaidPresence()

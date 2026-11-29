@@ -18,6 +18,7 @@ public class RaidTracker {
     boolean inTheatreOfBlood = false;
 	// I'd prefer a single k:v pair with a RaidType enum, leaving as separate bools to simplify backwards compatibility
 	boolean inTombsOfAmascut = false;
+	boolean inFracturedArchive = false;
     boolean FreeForAll = false;
 
     int upperTime = -1;
